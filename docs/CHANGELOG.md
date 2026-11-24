@@ -29,6 +29,34 @@ here is approved yet.
 
 ---
 
+## 2026-11-24 (deploy record proposed, `ADR-082`, `BR-DEPLOY-026`)
+
+Life Scientific's staging testers still notice some hot swaps, apparently the ones that run
+`bench migrate`, but nothing on the target measured it. Contributed as a pull request; nothing
+here is approved yet.
+
+- **`BR-DEPLOY-026`** (new, proposed). Every pass that starts to converge ends with one
+  `deploy record` JSON line on stdout: path, migrate (ran, seconds, tables Frappe wrote), seconds
+  per step, outcome. An optional `[record] probe_url` adds a host-side probe of what users saw
+  during the pass. Rationale and rejected alternatives in `ADR-082` (`exploratory`), tracked in
+  `docs/open/OPEN_DECISIONS.md` with two open points.
+- **`hot_swap`** split into `_start_web`, `_retire_web` and `_replace_workers` so each step is
+  timed. The sequence is unchanged; every existing test passes unmodified.
+- **Docs that were missing.** The fork commits after `ADR-081` (migrate skipped when the schema
+  files match, old assets carried into the new frontend, workers drained, frontends pinned to the
+  new backend) are not yet described in `ADR-081`. Noted here, not fixed in this change.
+- `userdocs/reference/target-descriptor.md` documents `[record]`. Implementation index row and
+  `W-046` (live verification) added.
+- **Checked end to end on a local stack**, not a real target: stock `frappe/erpnext:v16.60.0`
+  behind a Caddy edge, a TLS registry, cairn run in a Linux container. Hot swap, code-only
+  change: migrate skipped, 116 probe requests, 0 failed. Hot swap, one print format changed:
+  migrate 10.4 s, 158 requests, 0 failed. `recreate`, for contrast: 19 of 51 failed, longest
+  outage 24.2 s. `touched_tables.json` read from the running `backend` after a one-off migrate.
+  Frappe also lists the first word of spaced names (`tabHas` beside `tabHas Role`); kept, since
+  `tabWorkspace` is both a fragment and a real table.
+
+---
+
 ## 2026-11-17 (opt-in hot swap proposed, `ADR-081`, `BR-DEPLOY-025`)
 
 **Live fixes (`ADR-081`).** Health probes send `X-Frappe-Site-Name` (Frappe has no default site); nginx reloads right after the old backend retires; the cached asset map is dropped after every enable, since Frappe 16 keeps `assets.json` in Redis with no expiry (`BR-DEPLOY-003`, `BR-DEPLOY-017`).
