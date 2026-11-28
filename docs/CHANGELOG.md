@@ -29,11 +29,79 @@ here is approved yet.
 
 ---
 
+## 2026-11-24 (a hot swap migrates only what changed, `ADR-084`, `BR-DEPLOY-028`)
+
+Life Scientific's fork already skipped `bench migrate` when no schema file changed (`7af9888`),
+undocumented. A print format change still cost a full migrate, about 35 of its last 300
+staging merges. Contributed as a pull request, stacked on the back-off; nothing approved yet.
+
+- **`BR-DEPLOY-028`** (new, proposed) documents the existing skip and adds a third outcome:
+  when only files matching `[deploy] content_paths` changed, the operator's `content_sync`
+  method loads them with `bench execute` after the old backend retires, falling back to
+  `bench migrate` if it fails. `BR-DEPLOY-016` amended in substance; rationale and the second
+  data-plane touch in `ADR-084` (`exploratory`), two open points in `OPEN_DECISIONS.md`.
+- The fingerprint script prints one `sha256  path` line per file instead of one hash, so the
+  images are compared file by file. Same `docker run`; nothing added to the image.
+- Deploy record gains `content_files` and `content_failed`. `userdocs/reference/target-descriptor.md`
+  documents both keys and the three outcomes. Implementation index row and `W-048` added.
+- **Checked end to end on a local stack** (stock `frappe/erpnext:v16.26.1`, Caddy edge, TLS
+  registry), not a real target. A print-format-only image: no migrate, the content method ran
+  after the old backend retired, the new CSS reached the database, 0 of 116 probes failed. The
+  same with a method that raises: fell back to `bench migrate` (9.0 s), CSS still loaded, 0 of
+  153 failed. A DocType change: migrate before the swap (10.6 s), no content step, 0 of 162.
+
+---
+
+## 2026-11-24 (back-off after a failed converge proposed, `ADR-083`, `BR-DEPLOY-027`)
+
+A failed converge halted (`ADR-025`), but the next timer pass tried the same digest at once:
+on a 15 second timer, a failing `bench migrate` ran four times a minute against the database the
+old code was serving. Contributed as a pull request, stacked on the deploy record; nothing here is
+approved yet.
+
+- **`BR-DEPLOY-027`** (new, proposed). The failed digest is remembered in `/run/cairn/failed-deploy`
+  and waits 1, 5, 15, then 60 minutes. A waiting pass changes nothing and exits 1. A different
+  digest, a converged stack or `reconcile --retry-now` ends the wait; `start` and `restart` retry
+  at once. Rationale in `ADR-083` (`exploratory`), two open points in `docs/open/OPEN_DECISIONS.md`.
+- `userdocs/target/automation.md` said a failed pass was not retried in a loop. It was, by the
+  timer. The page now describes the back-off.
+- `tests/conftest.py` (new) gives every test its own back-off file, so a test that fails a
+  converge cannot leave the next one waiting. Implementation index row and `W-047` added.
+  Unit-tested only.
+
+---
+
+## 2026-11-24 (deploy record proposed, `ADR-082`, `BR-DEPLOY-026`)
+
+Life Scientific's staging testers still notice some hot swaps, apparently the ones that run
+`bench migrate`, but nothing on the target measured it. Contributed as a pull request; nothing
+here is approved yet.
+
+- **`BR-DEPLOY-026`** (new, proposed). Every pass that starts to converge ends with one
+  `deploy record` JSON line on stdout: path, migrate (ran, seconds, tables Frappe wrote), seconds
+  per step, outcome. An optional `[record] probe_url` adds a host-side probe of what users saw
+  during the pass. Rationale and rejected alternatives in `ADR-082` (`exploratory`), tracked in
+  `docs/open/OPEN_DECISIONS.md` with two open points.
+- **`hot_swap`** split into `_start_web`, `_retire_web` and `_replace_workers` so each step is
+  timed. The sequence is unchanged; every existing test passes unmodified.
+- **Docs that were missing.** The fork commits after `ADR-081` (migrate skipped when the schema
+  files match, old assets carried into the new frontend, workers drained, frontends pinned to the
+  new backend) are not yet described in `ADR-081`. Noted here, not fixed in this change.
+- `userdocs/reference/target-descriptor.md` documents `[record]`. Implementation index row and
+  `W-046` (live verification) added.
+- **Checked end to end on a local stack**, not a real target: stock `frappe/erpnext:v16.60.0`
+  behind a Caddy edge, a TLS registry, cairn run in a Linux container. Hot swap, code-only
+  change: migrate skipped, 116 probe requests, 0 failed. Hot swap, one print format changed:
+  migrate 10.4 s, 158 requests, 0 failed. `recreate`, for contrast: 19 of 51 failed, longest
+  outage 24.2 s. `touched_tables.json` read from the running `backend` after a one-off migrate.
+  Frappe also lists the first word of spaced names (`tabHas` beside `tabHas Role`); kept, since
+  `tabWorkspace` is both a fragment and a real table.
+
+---
+
 ## 2026-11-17 (opt-in hot swap proposed, `ADR-081`, `BR-DEPLOY-025`)
 
-**Health probe names the site (`BR-DEPLOY-017`).** Frappe picks the site from `X-Frappe-Site-Name` or Host and has no default-site fallback, so a probe of `localhost` answered 404 on Life Scientific's healthy production target. Both probes now send `X-Frappe-Site-Name: <site>`.
-
-**First live hot swap (prod target).** Site stayed up; nginx now reloads right after the old backend retires, closing a 30 second hang (`ADR-081`).
+**Live fixes (`ADR-081`).** Health probes send `X-Frappe-Site-Name` (Frappe has no default site); nginx reloads right after the old backend retires; the cached asset map is dropped after every enable, since Frappe 16 keeps `assets.json` in Redis with no expiry (`BR-DEPLOY-003`, `BR-DEPLOY-017`).
 
 Life Scientific runs user acceptance testing on its staging target and asked for a converge
 that does not take the site down. Contributed as a pull request; nothing here is approved yet.
